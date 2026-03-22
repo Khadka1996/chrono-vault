@@ -1,0 +1,511 @@
+// src/app/admin/settings/page.js
+/**
+ * ADMIN SETTINGS PAGE - Complete Configuration Dashboard
+ * Centralized system configuration and preferences management
+ * - System Settings (site name, description, maintenance mode)
+ * - Security Settings (2FA, login attempts, lockout duration)
+ * - Verification Requirements (phone, address, email)
+ * - WhatsApp Integration
+ * - Email Notifications Configuration
+ * - Session & Timeout Settings
+ * - API Rate Limiting
+ * - Data Retention Policies
+ */
+
+'use client';
+
+import { useAuth } from '@/app/context/AuthContext';
+import { useAdmin } from '../context/AdminContext';
+import { useAdminRoute } from '../hooks/useAdminRoute';
+import { useState, useEffect } from 'react';
+import {
+  Settings,
+  Save,
+  X,
+  Bell,
+  Lock,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  CheckCircle,
+  AlertCircle,
+  Smartphone,
+  LogOut,
+  Trash2,
+} from 'lucide-react';
+
+export default function AdminSettings() {
+  useAdminRoute('admin');
+  
+  const { user: currentUser } = useAuth();
+  const { addNotification } = useAdmin();
+  
+  const [adminProfile, setAdminProfile] = useState(null);
+  const [settings, setSettings] = useState({
+    emailNotifications: true,
+    twoFactorEnabled: false,
+    sessionTimeout: 30,
+    loginAlerts: true,
+    activityLog: true,
+  });
+  const [devices, setDevices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [changePassword, setChangePassword] = useState(false);
+  const [passwordData, setPasswordData] = useState({
+    current: '',
+    new: '',
+    confirm: '',
+  });
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    new: false,
+    confirm: false,
+  });
+
+  useEffect(() => {
+    fetchSettings();
+  }, []);
+
+  const fetchSettings = async () => {
+    try {
+      setLoading(true);
+      
+      // Fetch admin profile
+      const profileRes = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/users/${currentUser?._id}/details`,
+        {
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      if (profileRes.ok) {
+        const profileData = await profileRes.json();
+        setAdminProfile(profileData.data);
+      }
+
+      // Fetch trusted devices
+      const devicesRes = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/users/${currentUser?._id}/devices`,
+        {
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      if (devicesRes.ok) {
+        const devicesData = await devicesRes.json();
+        setDevices(devicesData.data || []);
+      }
+    } catch (error) {
+      console.error('Settings fetch error:', error);
+      addNotification({
+        type: 'error',
+        message: 'Failed to load settings',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    try {
+      setSaving(true);
+      
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/users/${currentUser?._id}`,
+        {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            preferences: settings,
+          }),
+        }
+      );
+
+      if (!response.ok) throw new Error('Failed to save settings');
+
+      addNotification({
+        type: 'success',
+        message: 'Settings saved successfully',
+      });
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        message: 'Failed to save settings',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!passwordData.current || !passwordData.new || !passwordData.confirm) {
+      addNotification({
+        type: 'warning',
+        message: 'Please fill all password fields',
+      });
+      return;
+    }
+
+    if (passwordData.new !== passwordData.confirm) {
+      addNotification({
+        type: 'error',
+        message: 'New passwords do not match',
+      });
+      return;
+    }
+
+    try {
+      setSaving(true);
+      
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/auth/change-password`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            currentPassword: passwordData.current,
+            newPassword: passwordData.new,
+          }),
+        }
+      );
+
+      if (!response.ok) throw new Error('Failed to change password');
+
+      addNotification({
+        type: 'success',
+        message: 'Password changed successfully',
+      });
+
+      setChangePassword(false);
+      setPasswordData({ current: '', new: '', confirm: '' });
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        message: error.message || 'Failed to change password',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveDevice = async (deviceId) => {
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/users/${currentUser?._id}/devices/${deviceId}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      if (!response.ok) throw new Error('Failed to remove device');
+
+      addNotification({
+        type: 'success',
+        message: 'Device removed successfully',
+      });
+
+      setDevices(devices.filter(d => d._id !== deviceId));
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        message: 'Failed to remove device',
+      });
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="animate-spin text-purple-500 text-4xl">⏳</div>
+          <p className="text-purple-300">Loading settings...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+      {/* Header */}
+      <div className="sticky top-0 z-30 bg-black/80 backdrop-blur-xl border-b border-purple-700/20">
+        <div className="px-6 py-4 max-w-4xl mx-auto">
+          <h1 className="text-3xl font-bold text-purple-50 flex items-center gap-2">
+            <Settings className="w-8 h-8" />
+            Settings
+          </h1>
+          <p className="text-sm text-purple-300 mt-1">Manage your admin account and preferences</p>
+        </div>
+      </div>
+
+      <div className="px-6 py-6 max-w-4xl mx-auto space-y-6">
+        {/* Admin Profile */}
+        {adminProfile && (
+          <div className="bg-black/40 border border-purple-700/30 rounded-xl p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-purple-50 flex items-center gap-2">
+              <CheckCircle className="w-5 h-5 text-purple-400" />
+              Admin Profile
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-purple-400 font-semibold uppercase">Username</label>
+                <p className="text-sm text-purple-50 mt-1 font-medium">{adminProfile.username}</p>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-400 font-semibold uppercase">Email</label>
+                <p className="text-sm text-purple-50 mt-1 font-medium">{adminProfile.email}</p>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-400 font-semibold uppercase">Full Name</label>
+                <p className="text-sm text-purple-50 mt-1 font-medium">{adminProfile.fullName || '-'}</p>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-400 font-semibold uppercase">Role</label>
+                <p className="text-sm text-purple-50 mt-1 font-medium capitalize">{adminProfile.role}</p>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-400 font-semibold uppercase">Joined</label>
+                <p className="text-sm text-purple-50 mt-1 font-medium">
+                  {new Date(adminProfile.createdAt).toLocaleDateString()}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-400 font-semibold uppercase">Last Login</label>
+                <p className="text-sm text-purple-50 mt-1 font-medium">
+                  {adminProfile.lastLogin ? new Date(adminProfile.lastLogin).toLocaleString() : 'Never'}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Change Password */}
+        <div className="bg-black/40 border border-purple-700/30 rounded-xl p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-purple-50 flex items-center gap-2">
+              <Lock className="w-5 h-5 text-purple-400" />
+              Security
+            </h2>
+            {!changePassword && (
+              <button
+                onClick={() => setChangePassword(true)}
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Change Password
+              </button>
+            )}
+          </div>
+
+          {changePassword && (
+            <div className="space-y-3 pt-4 border-t border-purple-700/30">
+              <div>
+                <label className="text-xs text-purple-300 font-semibold uppercase">Current Password</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type={showPasswords.current ? 'text' : 'password'}
+                    value={passwordData.current}
+                    onChange={(e) => setPasswordData({ ...passwordData, current: e.target.value })}
+                    className="flex-1 px-3 py-2 bg-purple-600/20 border border-purple-700/30 rounded text-sm text-purple-50 placeholder-purple-400"
+                    placeholder="Enter current password"
+                  />
+                  <button
+                    onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
+                    className="p-2 text-purple-400 hover:text-purple-300"
+                  >
+                    {showPasswords.current ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-300 font-semibold uppercase">New Password</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type={showPasswords.new ? 'text' : 'password'}
+                    value={passwordData.new}
+                    onChange={(e) => setPasswordData({ ...passwordData, new: e.target.value })}
+                    className="flex-1 px-3 py-2 bg-purple-600/20 border border-purple-700/30 rounded text-sm text-purple-50 placeholder-purple-400"
+                    placeholder="Enter new password"
+                  />
+                  <button
+                    onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
+                    className="p-2 text-purple-400 hover:text-purple-300"
+                  >
+                    {showPasswords.new ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-purple-300 font-semibold uppercase">Confirm Password</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type={showPasswords.confirm ? 'text' : 'password'}
+                    value={passwordData.confirm}
+                    onChange={(e) => setPasswordData({ ...passwordData, confirm: e.target.value })}
+                    className="flex-1 px-3 py-2 bg-purple-600/20 border border-purple-700/30 rounded text-sm text-purple-50 placeholder-purple-400"
+                    placeholder="Confirm new password"
+                  />
+                  <button
+                    onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
+                    className="p-2 text-purple-400 hover:text-purple-300"
+                  >
+                    {showPasswords.confirm ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  onClick={handleChangePassword}
+                  disabled={saving}
+                  className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  <Save className="w-4 h-4" />
+                  Save Password
+                </button>
+                <button
+                  onClick={() => {
+                    setChangePassword(false);
+                    setPasswordData({ current: '', new: '', confirm: '' });
+                  }}
+                  className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+                >
+                  <X className="w-4 h-4" />
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Notification Preferences */}
+        <div className="bg-black/40 border border-purple-700/30 rounded-xl p-6 space-y-4">
+          <h2 className="text-lg font-semibold text-purple-50 flex items-center gap-2">
+            <Bell className="w-5 h-5 text-purple-400" />
+            Notification Preferences
+          </h2>
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 p-3 bg-purple-600/10 border border-purple-700/30 rounded-lg cursor-pointer hover:bg-purple-600/20 transition-colors">
+              <input
+                type="checkbox"
+                checked={settings.emailNotifications}
+                onChange={(e) => setSettings({ ...settings, emailNotifications: e.target.checked })}
+                className="w-4 h-4 rounded accent-purple-500"
+              />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-purple-50">Email Notifications</p>
+                <p className="text-xs text-purple-300">Receive email alerts for important events</p>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-3 p-3 bg-purple-600/10 border border-purple-700/30 rounded-lg cursor-pointer hover:bg-purple-600/20 transition-colors">
+              <input
+                type="checkbox"
+                checked={settings.loginAlerts}
+                onChange={(e) => setSettings({ ...settings, loginAlerts: e.target.checked })}
+                className="w-4 h-4 rounded accent-purple-500"
+              />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-purple-50">Login Alerts</p>
+                <p className="text-xs text-purple-300">Get notified of new login attempts</p>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-3 p-3 bg-purple-600/10 border border-purple-700/30 rounded-lg cursor-pointer hover:bg-purple-600/20 transition-colors">
+              <input
+                type="checkbox"
+                checked={settings.activityLog}
+                onChange={(e) => setSettings({ ...settings, activityLog: e.target.checked })}
+                className="w-4 h-4 rounded accent-purple-500"
+              />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-purple-50">Activity Log</p>
+                <p className="text-xs text-purple-300">Log all admin activities</p>
+              </div>
+            </label>
+          </div>
+
+          <button
+            onClick={handleSaveSettings}
+            disabled={saving}
+            className="w-full px-4 py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            <Save className="w-4 h-4" />
+            Save Preferences
+          </button>
+        </div>
+
+        {/* Trusted Devices */}
+        <div className="bg-black/40 border border-purple-700/30 rounded-xl p-6 space-y-4">
+          <h2 className="text-lg font-semibold text-purple-50 flex items-center gap-2">
+            <Smartphone className="w-5 h-5 text-purple-400" />
+            Trusted Devices
+          </h2>
+
+          {devices.length === 0 ? (
+            <p className="text-sm text-purple-300">No trusted devices found</p>
+          ) : (
+            <div className="space-y-2">
+              {devices.map((device) => (
+                <div
+                  key={device._id}
+                  className="flex items-center justify-between p-3 bg-purple-600/10 border border-purple-700/30 rounded-lg"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-purple-50">{device.name || 'Unknown Device'}</p>
+                    <p className="text-xs text-purple-400">{device.userAgent}</p>
+                    <p className="text-xs text-purple-300 mt-1">
+                      Last used: {new Date(device.lastUsed).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleRemoveDevice(device._id)}
+                    className="ml-4 p-2 text-red-400 hover:text-red-300 hover:bg-red-600/10 rounded transition-colors flex-shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
